@@ -57,6 +57,11 @@ nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--hot)}
 #map{height:100%;background:#eef0f2}
 @media(max-width:920px){.main{grid-template-columns:1fr;height:auto}#map{height:66vh}}
 .px{image-rendering:pixelated}
+.leaflet-control-layers{font:14px 'Times New Roman',Times,serif;border-radius:8px}
+.leaflet-tooltip.lbl{background:rgba(255,255,255,.9);border:0;box-shadow:0 1px 3px rgba(0,0,0,.35);padding:0 5px;font-size:13px;font-weight:600;line-height:1.35;color:#1d1b19;border-radius:3px}
+.leaflet-tooltip.lbl::before{display:none}
+.nonames .leaflet-tooltip.lbl,.leaflet-tooltip.lbl.clash{display:none}
+.chk{flex-direction:row;align-items:center;gap:8px;min-height:42px;color:var(--ink);font-size:15px}.chk input{width:20px;height:20px;accent-color:var(--hot)}
 .leaflet-container{font-family:'Times New Roman',Times,serif}
 .basegrey{filter:grayscale(1) brightness(1.06) contrast(.92)}
 .legend{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;min-width:200px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
@@ -111,13 +116,16 @@ table{border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(
     <li>MODIS reads about 4–12 °C cooler than Landsat in the morning. Compare patterns and ranks across satellites, not absolute values.</li>
     <li>Built-up areas come from the AlphaEarth four-class land cover (84% agreement with the 80 study sites).</li>
   </ul>
-  <p class="note">Data: Landsat 8/9 (USGS), MODIS MOD11A1/MYD11A1 (NASA), Sentinel-3 SLSTR (ESA/EUMETSAT, via Microsoft Planetary Computer), AlphaEarth Foundations Satellite Embedding (Google and Google DeepMind). Basemap © OpenStreetMap contributors.</p>
+  <p class="note">Data: Landsat 8/9 (USGS), MODIS MOD11A1/MYD11A1 (NASA), Sentinel-3 SLSTR (ESA/EUMETSAT, via Microsoft Planetary Computer), AlphaEarth Foundations Satellite Embedding (Google and Google DeepMind). Basemaps: Esri World Imagery (© Esri, Maxar, Earthstar Geographics) and © OpenStreetMap contributors.</p>
   <p class="note" id="built"></p>
 </section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
+const NAMES = {"DES_C_01":"Hessyan 2","DES_C_02":"Hessyan 1","DES_C_03":"Jabal Ali","DES_C_04":"Hadaeq Sheikh Mohammed Bin Rashid","DES_C_05":"Za'abeel","DES_C_06":"Al Wajeha Al Bahriya","DES_C_07":"Dubai Hills","DES_C_08":"Meydan","DES_C_09":"Bur Dubai","DES_C_10":"Jabal Ali","DES_I_01":"Al Selal/Madinat Latifa","DES_I_02":"Lehbab Second","DES_I_03_adj":"Al Athbah","DES_I_04":"Grayteesah","DES_I_05":"Al O'shoosh","DES_I_06":"Ghadeer Barashy","DES_I_07":"Al Lesaily","DES_I_08":"Umm Al Daman","DES_I_09":"Enkhali","DES_I_10":"Umm Nahad 2/Madinat Hind 2","URB_C_01":"Bur Dubai","URB_C_02":"Riggat Al Buteen","URB_C_03_adj":"Jabal Ali","URB_C_04_adj":"Jabal Ali","URB_C_05_adj":"Al Quoz Industrial Area 4","URB_C_06":"Dubai International Airport","URB_C_07":"Al Safa 2","URB_C_08":"Al Quoz 4","URB_C_09":"Jabal Ali","URB_C_10":"Jabal Ali","URB_I_01":"Warsan 1","URB_I_02":"Warsan 1","URB_I_03_adj":"Madinat Al Mataar","URB_I_04":"Saih Shuaib 4","URB_I_05_adj":"Wadi Al Safa 3","URB_I_06":"Umm Nahad 4/Madinat Hind 4","URB_I_07":"Al Ruwayyah 3","URB_I_08":"Al Lesaily","URB_I_09":"Mushrif","URB_I_10":"Wadi Al Safa 2","VEG_C_01_adj":"Emirates Hills","VEG_C_02_adj":"Al Sufouh","VEG_C_03_adj":"Al Thanyah 5","VEG_C_04":"Jumeirah 2","VEG_C_05":"Al Jaddaf","VEG_C_06":"Emirates Hills","VEG_C_07":"Al Thanyah First","VEG_C_08":"Za'abeel","VEG_C_09":"Bur Dubai","VEG_C_10":"Port Saeed","VEG_I_01":"Al Awir 2","VEG_I_02":"Lehbab Second","VEG_I_03":"Al Selal/Madinat Latifa","VEG_I_04_adj":"Lehbab First","VEG_I_05":"Margab","VEG_I_06":"Wadi Al Amardi","VEG_I_07":"Lehbab Palace","VEG_I_08":"Le Hemaira","VEG_I_09":"Saih Al Salam","VEG_I_10":"Saih Al Salam","WAT_D_01":"Al Wajeha Al Bahriya","WAT_D_02":"Dubai Emirate","WAT_D_03":"Dubai","WAT_D_04":"Dubai Emirate","WAT_D_05":"Jumeirah Island 2","WAT_M_01":"Al Jaddaf","WAT_M_02":"Al Barsha South 1","WAT_M_03":"Al Layan 2","WAT_M_04":"Madinat Al Mataar","WAT_M_05":"Wadi Al Safa 5","WAT_M_06":"Al Jaddaf","WAT_M_07":"Za'abeel 2","WAT_M_08":"Business Bay","WAT_M_09":"Umm Hurair 2","WAT_M_10":"Nad Al Sheba","WAT_S_01":"Al Jaddaf","WAT_S_02":"Al Barsha South 1","WAT_S_03":"Hessyan 2","WAT_S_04":"Madinat Al Mataar","WAT_S_05":"Jabal Ali"};
+const nm = s => s.name || NAMES[s.id] || s.id;
+const CLS = {Desert:"Desert area",Urban:"Urban area",Vegetation:"Green area",Water:"Water"};
 const CARTO_KEY = "";   // optional: paste a free CARTO basemap key here for the CARTO light map; empty = OpenStreetMap in grey
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -128,13 +136,14 @@ const HOTC = [["other built-up","#c9cdd3"],["warm (hottest 25%)","#f4a259"],["ho
 const MCL = [["built-up, never hot","#c9cdd3"],["occasional (< 25% of days)","#fde0a1"],["frequent (25–50%)","#f4a259"],["persistent (≥ 50%)","#c81d25"]];
 let A, LY = [], map, overlay, sitesLayer, legendCtl, tab = "seasonal";
 const st = {
-  seasonal:{sat:"combined", season:"summer", time:"night", view:"hot"},
+  seasonal:{sat:"modis", season:"summer", time:"night", view:"lst"},
   diurnal:{sat:"modis", season:"summer", time:"night", site:""},
   daily:{sat:"combined", dn:"night", month:"", date:""},
   monthly:{sat:"combined", dn:"night", month:""}
 };
-try { const s = JSON.parse(localStorage.getItem("dta_state")||"null"); if (s) for (const k in st) Object.assign(st[k], s[k]||{}); } catch(e) {}
-const save = () => { try { localStorage.setItem("dta_state", JSON.stringify(st)); } catch(e) {} };
+try { const s = JSON.parse(localStorage.getItem("dta_state2")||"null"); if (s) for (const k in st) Object.assign(st[k], s[k]||{}); } catch(e) {}
+const save = () => { try { localStorage.setItem("dta_state2", JSON.stringify(st)); } catch(e) {} };
+let showNames = true;
 const fmtMonth = w => { const [y,m] = w.split("-"); return new Date(+y,+m-1,1).toLocaleString("en-GB",{month:"long",year:"numeric"}); };
 const fmtDay = w => { const [y,m,d] = w.split("-"); return new Date(+y,+m-1,+d).toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"}); };
 const uniq = a => [...new Set(a)];
@@ -144,9 +153,10 @@ function sel(id, label, opts, val, on, dis){
   return {html:`<label class="f">${esc(label)}<select id="${id}" ${dis?"disabled":""}>${opts.map(([v,t,d]) => `<option value="${esc(v)}" ${v===val?"selected":""} ${d?"disabled":""}>${esc(t)}</option>`).join("")}</select></label>`, id, on};
 }
 function bar(items){
-  $("#bar").innerHTML = items.map(i => i.html).join("") + `<label class="f">Map strength<input class="op" id="op" type="range" min="20" max="100" value="${Math.round(opacity*100)}"></label>`;
+  $("#bar").innerHTML = items.map(i => i.html).join("") + `<label class="f">Map strength<input class="op" id="op" type="range" min="20" max="100" value="${Math.round(opacity*100)}"></label><label class="f chk"><input type="checkbox" id="names" ${showNames?"checked":""}>Place names</label>`;
   items.forEach(i => { if (i.id && i.on) $("#"+i.id).onchange = e => i.on(e.target.value); });
   $("#op").oninput = e => { opacity = e.target.value/100; overlay && overlay.setOpacity(opacity); };
+  $("#names").onchange = e => { showNames = e.target.checked; $("#map").classList.toggle("nonames", !showNames); };
 }
 let opacity = .85;
 
@@ -164,10 +174,10 @@ function layerLegend(l){ return l.legend.type === "ramp" ? rampLeg(l.view==="dnd
 const siteById = id => A.sites.find(s => s.id === id);
 let popupFor = () => "";
 function siteList(rows, fmt){
-  return `<ol class="sites">${rows.map(([s,v]) => `<li data-id="${esc(s.id)}"><span>${esc(s.name||s.id)}<br><small>${esc(s.id)} · ${esc(s.cls)}</small></span><span class="v">${esc(fmt(v))}</span></li>`).join("")}</ol>`;
+  return `<ol class="sites">${rows.map(([s,v]) => `<li data-id="${esc(s.id)}"><span>${esc(nm(s))}<br><small>${esc(CLS[s.cls]||s.cls)}</small></span><span class="v">${esc(fmt(v))}</span></li>`).join("")}</ol>`;
 }
 function bindList(){ document.querySelectorAll("ol.sites li").forEach(li => li.onclick = () => { const s = siteById(li.dataset.id); map.setView([s.lat,s.lon], 13); openSite(s); }); }
-function openSite(s){ L.popup().setLatLng([s.lat,s.lon]).setContent(`<b>${esc(s.name||s.id)}</b><br><small>${esc(s.id)} · ${esc(s.cls)}</small><br>${popupFor(s)}`).openOn(map); }
+function openSite(s){ L.popup().setLatLng([s.lat,s.lon]).setContent(`<b>${esc(nm(s))}</b><br><small>${esc(CLS[s.cls]||s.cls)} · study site ${esc(s.id)}</small><br>${popupFor(s)}`).openOn(map); }
 
 /* ---------- SEASONAL ---------- */
 function seasonal(){
@@ -245,7 +255,7 @@ function chart(){
   const W = svg.clientWidth || 320, H = 240, p = {l:36,r:30,t:12,b:34};
   const series = [["Urban","#c81d25"],["Desert","#c9a227"],["Vegetation","#4daf4a"]].map(([c,col]) => ({name:c,col,v:pool.map(([t,l]) => { const v = A.sites.filter(x=>x.cls===c && l.sites[x.id]!=null).map(x=>l.sites[x.id]); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; })}));
   const site = s.site && siteById(s.site);
-  if (site) series.push({name:site.name||site.id,col:"#1d1b19",dash:true,v:pool.map(([t,l])=>l.sites[site.id]??null)});
+  if (site) series.push({name:nm(site),col:"#1d1b19",dash:true,v:pool.map(([t,l])=>l.sites[site.id]??null)});
   const all = series.flatMap(x=>x.v).filter(v=>v!=null);
   if (!all.length || pool.length < 1){ svg.innerHTML = ""; return; }
   const lo = Math.floor(Math.min(...all)-1), hi = Math.ceil(Math.max(...all)+1);
@@ -282,7 +292,7 @@ function paint(fn){
   ctx.putImageData(img,0,0); showImage(canvas.toDataURL(), true);
 }
 const hex = (h,a=230) => [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16),a];
-const HC = HOTC.map(([,c],k)=>hex(c,k?235:140)), MC = MCL.map(([,c],k)=>hex(c,k?235:140));
+const HC = HOTC.map(([,c],k)=>hex(c,k?235:70)), MC = MCL.map(([,c],k)=>hex(c,k?235:70));
 function cellOf(lat,lon){
   const R = 6378137, [x0,y0,x1,y1] = A.daily.xy, x = R*lon*Math.PI/180, y = R*Math.log(Math.tan(Math.PI/4+lat*Math.PI/360));
   const c = Math.floor((x-x0)/(x1-x0)*A.daily.W), r = Math.floor((y1-y)/(y1-y0)*A.daily.H);
@@ -381,14 +391,34 @@ fetch("data/atlas.json").then(r => { if (!r.ok) throw new Error("data/atlas.json
   $("#status").textContent = statusText; $("#built").textContent = "Built " + a.created + ".";
   const b = a.bounds;
   map = L.map("map", {zoomSnap:.5, attributionControl:true}).fitBounds([[b[1],b[0]],[b[3],b[2]]]);
-  const osm = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, className:"basegrey", attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
-  let base = CARTO_KEY ? L.tileLayer("https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=" + encodeURIComponent(CARTO_KEY), {maxZoom:19, attribution:"© OpenStreetMap contributors © CARTO"}) : osm();
+  map.createPane("labels"); map.getPane("labels").style.zIndex = 440; map.getPane("labels").style.pointerEvents = "none";
+  const esri = p => `https://server.arcgisonline.com/ArcGIS/rest/services/${p}/MapServer/tile/{z}/{y}/{x}`;
+  const osmA = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+  const sat = L.layerGroup([
+    L.tileLayer(esri("World_Imagery"), {maxZoom:19, attribution:"Imagery © Esri, Maxar, Earthstar Geographics"}),
+    L.tileLayer(esri("Reference/World_Transportation"), {maxZoom:19, pane:"labels", opacity:.7}),
+    L.tileLayer(esri("Reference/World_Boundaries_and_Places"), {maxZoom:19, pane:"labels"})]);
+  const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:osmA});
+  const light = CARTO_KEY ? L.tileLayer("https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=" + encodeURIComponent(CARTO_KEY), {maxZoom:19, attribution:osmA + " © CARTO"})
+                          : L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, className:"basegrey", attribution:osmA});
+  const bases = {"Satellite with names":sat, "Street map (colour)":streets, "Light map":light};
+  let baseName = "Satellite with names"; try { baseName = localStorage.getItem("dta_base") || baseName; } catch(e) {}
+  (bases[baseName] || sat).addTo(map);
+  L.control.layers(bases, null, {position:"topright", collapsed:false}).addTo(map);
+  map.on("baselayerchange", e => { try { localStorage.setItem("dta_base", e.name); } catch(x) {} });
   let fails = 0;
-  base.on("tileerror", () => { if (CARTO_KEY && ++fails === 3){ map.removeLayer(base); base = osm().addTo(map); } });
-  base.addTo(map);
+  sat.eachLayer(t => t.on("tileerror", () => { if (++fails === 6 && map.hasLayer(sat)){ map.removeLayer(sat); streets.addTo(map); } }));
   map.createPane("sites"); map.getPane("sites").style.zIndex = 450;
-  sitesLayer = L.featureGroup(a.sites.map(s => L.circleMarker([s.lat,s.lon], {pane:"sites", radius:5, weight:1.6, color:"#1d1b19", fillColor:"#fff", fillOpacity:.9}).on("click", () => openSite(s)).bindTooltip(esc(s.name||s.id)))).addTo(map);
-  try { const g = await (await fetch("data/sites.geojson")).json(); L.geoJSON(g, {pane:"sites", style:{color:"#1d1b19", weight:1, fill:false}}).addTo(map); } catch(e) {}
+  sitesLayer = L.featureGroup(a.sites.map(s => L.circleMarker([s.lat,s.lon], {pane:"sites", radius:5.5, weight:2, color:"#ffffff", fillColor:"#1d1b19", fillOpacity:.95}).on("click", () => openSite(s)).bindTooltip(esc(nm(s)), {permanent:true, direction:"right", offset:[6,0], className:"lbl"}))).addTo(map);
+  try { const g = await (await fetch("data/sites.geojson")).json(); L.geoJSON(g, {pane:"sites", style:{color:"#ffffff", weight:2, fill:false}}).addTo(map); } catch(e) {}
+  if (a.sites.length) map.fitBounds(sitesLayer.getBounds().pad(0.05));
+  const declutter = () => {                     // hide a name if it would overlap one already shown (zoom in to see more)
+    const els = [...document.querySelectorAll(".leaflet-tooltip.lbl")], kept = [];
+    els.forEach(el => el.classList.remove("clash"));
+    els.forEach(el => { const r = el.getBoundingClientRect();
+      if (kept.some(k => r.left < k.right+2 && r.right > k.left-2 && r.top < k.bottom+1 && r.bottom > k.top-1)) el.classList.add("clash"); else kept.push(r); });
+  };
+  map.on("zoomend moveend", declutter); setTimeout(declutter, 300);
   legendCtl = L.control({position:"bottomleft"}); legendCtl.onAdd = () => { const d = L.DomUtil.create("div","legend"); return d; }; legendCtl.addTo(map);
   const h = location.hash.slice(1); if (["seasonal","diurnal","daily","monthly","about"].includes(h)) { tab = h; document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x.dataset.tab===h)); }
   go();
