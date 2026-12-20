@@ -226,10 +226,10 @@ function draw30(l, explain){
     rows = land.map(x=>[x,l.sites[x.id]]).sort((a,b)=>b[1]-a[1]).slice(0,10); fmt = v => v.toFixed(1)+" °C";
     popupFor = x => l.sites[x.id]!=null ? `${esc(l.title)}: <b>${l.sites[x.id].toFixed(1)} °C</b>` : "no value";
   } else if (l.view === "hot"){
-    kpi = `<div><b>${land.filter(x=>l.sites[x.id]>=90).length}</b><span>study sites in hot spots</span></div>`;
-    rows = land.filter(x=>x.cls!=="Desert").map(x=>[x,l.sites[x.id]]).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    kpi = `<div><b>${(l.stats.hot_share ?? 10)}%</b><span>of built-up Dubai is a hot spot (red)</span></div><div><b>${land.filter(x=>l.sites[x.id]>=90).length}</b><span>of ${land.length} study sites rank 90 or more</span></div>`;
+    rows = land.map(x=>[x,l.sites[x.id]]).sort((a,b)=>b[1]-a[1]).slice(0,10);
     fmt = v => v>=90 ? `hot · rank ${Math.round(v)}` : v>=75 ? `warm · rank ${Math.round(v)}` : `rank ${Math.round(v)}`;
-    popupFor = x => l.sites[x.id]!=null ? `Heat rank among built-up areas: <b>${Math.round(l.sites[x.id])} / 100</b>${l.sites[x.id]>=90?" (hot spot)":""}` : "not built-up";
+    popupFor = x => l.sites[x.id]!=null ? `Heat rank: <b>${Math.round(l.sites[x.id])} / 100</b> (the site is hotter than ${Math.round(l.sites[x.id])}% of built-up Dubai in this map)${l.sites[x.id]>=90?" · hot spot":""}` : "no value";
   } else {
     const it = v => (l.legend.items.find(i=>i.v===v)||{}).label || "—";
     rows = land.filter(x=>l.sites[x.id]>=(l.view==="persist"?2:1)).map(x=>[x,l.sites[x.id]]).sort((a,b)=>b[1]-a[1]).slice(0,14); fmt = it;
