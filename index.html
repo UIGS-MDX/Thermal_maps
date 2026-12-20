@@ -61,6 +61,10 @@ nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--hot)}
 .leaflet-tooltip.lbl{background:rgba(255,255,255,.9);border:0;box-shadow:0 1px 3px rgba(0,0,0,.35);padding:0 5px;font-size:13px;font-weight:600;line-height:1.35;color:#1d1b19;border-radius:3px}
 .leaflet-tooltip.lbl::before{display:none}
 .nonames .leaflet-tooltip.lbl,.leaflet-tooltip.lbl.clash{display:none}
+.hotpin span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#c81d25;color:#fff;font:700 13px 'Times New Roman',Times,serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.pinno{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#c81d25;color:#fff;font-size:12px;margin-right:4px}
+.look{margin-top:6px;min-height:34px;padding:4px 10px;border:1px solid #e2ddd5;border-radius:6px;background:#fff;cursor:pointer;font:inherit}
+.nmres{margin-top:4px;font-weight:600}
 .lbl .code{display:none;font-weight:400;color:#6b645c}.showcodes .lbl .code{display:inline}
 .sitekey{margin-top:6px}.sitekey label{cursor:pointer}.sitekey input{margin:0 2px 0 0;accent-color:#1d1b19}
 .chk{flex-direction:row;align-items:center;gap:8px;min-height:42px;color:var(--ink);font-size:15px}.chk input{width:20px;height:20px;accent-color:var(--hot)}
@@ -118,6 +122,7 @@ table{border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(
     <li><b>Combined</b>: each satellite's map is turned into a 0–100 rank, the ranks are averaged and ranked again. A place is a combined hot spot when the satellites agree it is among the hottest.</li>
     <li><b>Daily</b>: MODIS and Sentinel-3 on a 1 km grid for every day with at least 30% of the city cloud-free. Landsat passes too rarely to be daily, so it appears in the seasonal and monthly views.</li>
     <li><b>Monthly</b>: the share of clear days a place was a hot spot. <b>Persistent</b> = hot on at least half of the clear days (and at least 3 of them).</li>
+    <li><b>Hot areas outside the study sites</b>: connected patches of hot spots that do not touch any of the 80 study sites, shown as numbered red markers with their size, temperature and distance from the nearest site. "Look up the area name" asks OpenStreetMap for the neighbourhood name.</li>
     <li><b>Persistent (seasonal)</b>: hot in at least half of the day maps, half of the night maps, or both.</li>
   </ul>
   <h2>Limits</h2>
@@ -179,6 +184,58 @@ function showImage(url, pixel){
   overlay = L.imageOverlay(url, bb, {opacity, className: pixel ? "px" : "", interactive:false}).addTo(map);
   sitesLayer && sitesLayer.bringToFront();
 }
+/* ---------- hot areas outside the study sites ---------- */
+let areaLayer = null;
+const RE = 6378137, y2lat = y => (2*Math.atan(Math.exp(y/RE)) - Math.PI/2) * 180/Math.PI;
+const hav = (a,b,c,d) => { const r = Math.PI/180, x = Math.sin((c-a)*r/2)**2 + Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2; return 12742*Math.asin(Math.sqrt(x)); };
+const compass = (a,b,c,d) => { const r = Math.PI/180, y = Math.sin((d-b)*r)*Math.cos(c*r), x = Math.cos(a*r)*Math.sin(c*r) - Math.sin(a*r)*Math.cos(c*r)*Math.cos((d-b)*r); return ["N","NE","E","SE","S","SW","W","NW"][Math.round(((Math.atan2(y,x)/r)+360)%360/45)%8]; };
+function near(lat, lon){
+  let best = null, bd = 1e9;
+  for (const s of A.sites){ const d = hav(lat,lon,s.lat,s.lon); if (d < bd){ bd = d; best = s; } }
+  if (!best) return `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  return bd < 0.4 ? `next to ${nm(best)}` : `${bd.toFixed(1)} km ${compass(best.lat,best.lon,lat,lon)} of ${nm(best)}`;
+}
+function clearAreas(){ if (areaLayer){ map.removeLayer(areaLayer); areaLayer = null; } }
+function showAreas(list, what){
+  clearAreas();
+  if (!list) return "";
+  areaLayer = L.layerGroup(list.map((a,k) => L.marker([a.lat,a.lon], {pane:"sites", icon:L.divIcon({className:"hotpin", html:`<span>${k+1}</span>`, iconSize:[26,26], iconAnchor:[13,13]})}).on("click", () => openArea(a,k)))).addTo(map);
+  const head = `<h3>Hot areas outside the study sites</h3><p class="note">${esc(what)} that do not touch any of the 80 study sites, largest first (numbered red markers on the map). Tap one to zoom to it.</p>`;
+  if (!list.length) return head + `<p class="note">None this time: every hot patch touches a study site or is very small.</p>`;
+  return head + `<ol class="sites" id="areas">${list.map((a,k) => `<li data-k="${k}"><span><b class="pinno">${k+1}</b> ${esc(near(a.lat,a.lon))}<br><small>${a.km2.toFixed(2)} km²${a.extra?" · "+esc(a.extra):""}</small></span><span class="v">${a.t!=null?a.t.toFixed(1)+" °C":""}</span></li>`).join("")}</ol>`;
+}
+function bindAreas(list){ document.querySelectorAll("#areas li").forEach(li => li.onclick = () => { const k = +li.dataset.k, a = list[k]; map.setView([a.lat,a.lon], 14); openArea(a,k); }); }
+function openArea(a, k){
+  const d = document.createElement("div");
+  d.innerHTML = `<b>Hot area ${k+1}</b> · outside the study sites<br>${esc(near(a.lat,a.lon))}<br>Size: <b>${a.km2.toFixed(2)} km²</b>${a.t!=null?`<br>Average <b>${a.t.toFixed(1)} °C</b>${a.tmax!=null?`, hottest point ${a.tmax.toFixed(1)} °C`:""}`:""}${a.extra?`<br>${esc(a.extra)}`:""}<br><small>${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}</small><br><button class="look" type="button">Look up the area name</button><div class="nmres"></div>`;
+  d.querySelector(".look").onclick = async ev => {
+    const out = d.querySelector(".nmres"); ev.target.disabled = true; out.textContent = "Looking up…";
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=en&lat=${a.lat}&lon=${a.lon}`);
+      const j = await r.json(), ad = j.address || {};
+      const parts = [...new Set([ad.neighbourhood, ad.quarter, ad.suburb, ad.city_district, ad.road, ad.industrial, ad.commercial].filter(Boolean))].slice(0,3);
+      out.textContent = parts.length ? parts.join(", ") : (j.display_name || "No name found").split(",").slice(0,3).join(",");
+    } catch(e) { out.textContent = "Name lookup unavailable right now."; ev.target.disabled = false; }
+  };
+  L.popup({maxWidth:300}).setLatLng([a.lat,a.lon]).setContent(d).openOn(map);
+}
+function gridAreas(isHot, info){            // connected hot 1 km cells, not touching a study site
+  const {W,H,xy:[x0,y0,x1,y1]} = A.daily, n = W*H, seen = new Uint8Array(n), out = [];
+  const siteCells = new Set(A.sites.map(s => cellOf(s.lat,s.lon)).filter(i => i >= 0));
+  const km2 = ((x1-x0)/W * Math.cos((A.bounds[1]+A.bounds[3])/2*Math.PI/180) / 1000) ** 2;
+  for (let i=0;i<n;i++){
+    if (seen[i] || !isHot(i)) continue;
+    const stack = [i], cells = []; seen[i] = 1; let touch = false;
+    while (stack.length){ const j = stack.pop(); cells.push(j); if (siteCells.has(j)) touch = true;
+      const r = Math.floor(j/W), c = j%W;
+      for (let dr=-1;dr<=1;dr++) for (let dc=-1;dc<=1;dc++){ const rr=r+dr, cc=c+dc; if ((dr||dc) && rr>=0 && cc>=0 && rr<H && cc<W){ const q=rr*W+cc; if (!seen[q] && isHot(q)){ seen[q]=1; stack.push(q); } } } }
+    if (touch) continue;
+    const a = info(cells); const j = a.at, r = Math.floor(j/W), c = j%W;
+    a.lat = y2lat(y1 - (r+.5)*(y1-y0)/H); a.lon = (x0 + (c+.5)*(x1-x0)/W) / RE * 180/Math.PI; a.km2 = cells.length*km2;
+    out.push(a);
+  }
+  return out.sort((p,q) => q.km2-p.km2 || (q.t??0)-(p.t??0)).slice(0,12);
+}
 function legend(html){ legendCtl.getContainer().innerHTML = html; legendCtl.getContainer().hidden = !html; }
 const rampLeg = (t, lg) => `<b>${esc(t)}</b><div class="ramp" style="background:linear-gradient(90deg,${lg.colors.map(c=>`rgb(${c.join(",")})`).join(",")})"></div><div class="lr"><span>${lg.min} °C</span><span>${lg.max} °C</span></div>`;
 const clsLeg = (t, items) => `<b>${esc(t)}</b>` + items.map(([l,c]) => `<div class="cl"><i style="background:${c}"></i>${esc(l)}</div>`).join("");
@@ -236,8 +293,10 @@ function draw30(l, explain){
     if (l.view==="persist") kpi = `<div><b>${land.filter(x=>l.sites[x.id]>=2).length}</b><span>study sites that are persistent hot spots</span></div>`;
     popupFor = x => esc(it(l.sites[x.id]));
   }
-  $("#side").innerHTML = `<h2>${esc(l.title)}</h2>${explain?`<p class="note">${esc(explain)}</p>`:""}<div class="kpi">${kpi}</div><h3>Study sites</h3><p class="note">${l.view==="lst"?"Hottest land sites":"Strongest first"}. Tap one to find it.</p>${siteList(rows,fmt)}`;
-  bindList();
+  const hl = l.view==="hot" ? l : l.view==="lst" ? LY.find(x => x.id === l.id + "_hot") : null;
+  const areasHtml = hl && hl.areas ? showAreas(hl.areas, "Patches of hot spots (hottest 10%) in this map") : (clearAreas(), "");
+  $("#side").innerHTML = `<h2>${esc(l.title)}</h2>${explain?`<p class="note">${esc(explain)}</p>`:""}<div class="kpi">${kpi}</div>${areasHtml}<h3>Study sites</h3><p class="note">${l.view==="lst"?"Hottest land sites":"Strongest first"}. Tap one to find it.</p>${siteList(rows,fmt)}`;
+  bindList(); hl && hl.areas && bindAreas(hl.areas);
 }
 
 /* ---------- DIURNAL ---------- */
@@ -342,11 +401,17 @@ async function daily(){
   const land = A.sites.filter(x=>x.cls!=="Water").map(x=>[x,cellOf(x.lat,x.lon)]).filter(([x,i])=>i>=0&&R[off+i]!==255);
   const hotSites = land.filter(([x,i])=>R[off+i]>=A.daily.hot).map(([x,i])=>[x,{r:R[off+i],t:temp(T[off+i])}]).sort((a,b)=>b[1].r-a[1].r);
   popupFor = x => { const i = cellOf(x.lat,x.lon); if (i<0||R[off+i]===255) return "No built-up 1 km cell with a clear view this day."; const t = temp(T[off+i]); return `Heat rank: <b>${R[off+i]} / 100</b>${R[off+i]>=A.daily.hot?" (hot spot)":""}<br>${t!=null?`Temperature: <b>${t.toFixed(1)} °C</b>`:""}`; };
+  const dAreas = gridAreas(i => { const r = R[off+i]; return r !== 255 && r >= A.daily.hot; }, cells => {
+    let at = cells[0], best = -1, sum = 0, nT = 0, mx = -99;
+    for (const j of cells){ const t = temp(T[off+j]); if (t != null){ sum += t; nT++; if (t > mx){ mx = t; at = j; } } }
+    return {at, t: nT ? sum/nT : null, tmax: nT ? mx : null};
+  });
+  const dHtml = showAreas(dAreas, "Patches of hot 1 km cells this day");
   $("#side").innerHTML = `<h2>${esc(fmtDay(s.date))}</h2><p class="note">${s.dn==="day"?"Daytime":"Night-time"} · ${esc(s.sat==="combined"?"MODIS and Sentinel-3 ranked together":SN[s.sat])} · 1 km cells · ${nv} built-up cells had a clear view.</p>
   <div class="kpi"><div><b>${nh}</b><span>hot-spot cells (≈ km²)</span></div><div><b>${isFinite(gap)?"+"+gap.toFixed(1)+"°":"–"}</b><span>hot spots vs other built-up</span></div></div>
   <h3>Study sites in a hot spot today</h3><p class="note">Rank 0–100 = position among all built-up areas that day (100 = hottest). Rank 90 or more is a hot spot: hotter than at least 90% of built-up Dubai.</p>${hotSites.length?siteList(hotSites.slice(0,15),v=>`rank ${v.r}${v.t!=null?" · "+v.t.toFixed(1)+" °C":""}`):`<p class="note">None of the study sites fell in a hot spot on this day.</p>`}
   ${s.sat==="combined"?`<p class="note">Combined temperatures are the average of the satellites that saw the place that day.</p>`:""}`;
-  bindList();
+  $("#side").insertAdjacentHTML("beforeend", dHtml); bindList(); bindAreas(dAreas);
 }
 
 async function monthly(){
@@ -377,10 +442,16 @@ async function monthly(){
   const land = A.sites.filter(x=>x.cls!=="Water").map(x=>[x,cellOf(x.lat,x.lon)]).filter(([x,i])=>i>=0&&val[i]>=3);
   const rows = land.filter(([x,i])=>hot[i]>0).map(([x,i])=>[x,{h:hot[i],v:val[i]}]).sort((a,b)=>b[1].h/b[1].v-a[1].h/a[1].v);
   popupFor = x => { const i = cellOf(x.lat,x.lon); return i<0||val[i]<3 ? "Not enough clear days for this place." : `Hot spot on <b>${hot[i]} of ${val[i]}</b> clear days (${Math.round(hot[i]/val[i]*100)}%)`; };
+  const mAreas = gridAreas(i => cls(i) === 3, cells => {
+    let at = cells[0], bs = -1, sh = 0;
+    for (const j of cells){ const f = hot[j]/val[j]; sh += f; if (f > bs){ bs = f; at = j; } }
+    return {at, extra: `hot on ${Math.round(sh/cells.length*100)}% of clear days on average`};
+  });
+  const mHtml = showAreas(mAreas, "Patches of persistent hot spots (hot on half the clear days or more)");
   $("#side").innerHTML = `<h2>${esc(fmtMonth(s.month))}</h2><p class="note">${s.dn==="day"?"Daytime":"Night-time"} · ${esc(s.sat==="combined"?"MODIS and Sentinel-3 ranked together":SN[s.sat])} · ${N} clear days.</p>
   <div class="kpi"><div><b>${np}</b><span>persistent hot-spot cells (≈ km²)</span></div><div><b>${rows.filter(r=>r[1].h/r[1].v>=.5).length}</b><span>study sites persistent</span></div></div>
   <h3>Study sites by share of hot days</h3>${rows.length?siteList(rows.slice(0,15),v=>`${v.h}/${v.v} days · ${Math.round(v.h/v.v*100)}%`):`<p class="note">No study site was a hot spot this month.</p>`}`;
-  bindList();
+  $("#side").insertAdjacentHTML("beforeend", mHtml); bindList(); bindAreas(mAreas);
 }
 
 /* ---------- tabs ---------- */
@@ -389,7 +460,7 @@ function go(){
   const about = tab === "about";
   $("#mainview").style.display = about ? "none" : ""; $("#bar").style.display = about ? "none" : ""; $("#about").style.display = about ? "block" : "none";
   if (about) return;
-  map.closePopup(); map.invalidateSize();
+  map.closePopup(); map.invalidateSize(); clearAreas();
   const f = {seasonal, diurnal, daily, monthly}[tab];
   Promise.resolve(f()).catch(err => { $("#side").innerHTML = `<h2>Could not load this view</h2><p class="note">${esc(err.message)}</p>`; });
   try { history.replaceState(null, "", "#" + tab); } catch(e) {}
