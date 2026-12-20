@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dubai thermal atlas</title>
+<meta name="description" content="Dubai land surface temperature and urban hot spots from Landsat, MODIS and Sentinel-3: seasonal, diurnal, daily and monthly.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#ffffff;--soft:#f4f2ee;--line:#e2ddd5;--ink:#1d1b19;--mute:#6b645c;--hot:#c81d25;--warm:#f4a259}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Times New Roman',Times,serif}
+h1,h2,h3{font-family:'Times New Roman',Times,serif;line-height:1.08;margin:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:8px 24px;padding:18px max(16px,3vw) 0}
+header h1{font-size:clamp(30px,3.8vw,46px);font-weight:700}
+header p{margin:4px 0 0;color:var(--mute)}
+#status{font-size:13px;color:var(--mute)}
+nav{display:flex;gap:4px;padding:14px max(16px,3vw) 0;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{flex:none;min-height:44px;padding:8px 16px;border:0;border-bottom:3px solid transparent;background:none;cursor:pointer;font-weight:600;color:var(--mute);font-size:15px}
+nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--hot)}
+</style>
+<header>
+  <div><h1>Dubai thermal atlas</h1><p id="sub">Land surface temperature and urban hot spots from Landsat, MODIS and Sentinel-3</p></div>
+  <div id="status">Loading…</div>
+</header>
+<nav role="tablist" aria-label="Atlas views">
+  <button role="tab" data-tab="seasonal" aria-selected="true">Seasonal</button>
+  <button role="tab" data-tab="diurnal" aria-selected="false">Diurnal</button>
+  <button role="tab" data-tab="daily" aria-selected="false">Daily hot spots</button>
+  <button role="tab" data-tab="monthly" aria-selected="false">Monthly hot spots</button>
+  <button role="tab" data-tab="about" aria-selected="false">About the data</button>
+</nav>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;padding:12px max(16px,3vw);background:var(--soft);border-bottom:1px solid var(--line)}
+.f{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}
+.f select{min-width:150px;min-height:42px;font-size:16px;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.f select:disabled{opacity:.45}
+.step{min-height:42px;min-width:44px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-size:18px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:42px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.seg button:disabled{opacity:.35;cursor:not-allowed}
+.op{width:130px;accent-color:var(--hot)}
+</style>
+<section class="bar" id="bar"></section>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:max(560px,calc(100vh - 230px))}
+#map{height:100%;background:#eef0f2}
+@media(max-width:920px){.main{grid-template-columns:1fr;height:auto}#map{height:66vh}}
+.px{image-rendering:pixelated}
+.leaflet-container{font-family:'Times New Roman',Times,serif}
+.basegrey{filter:grayscale(1) brightness(1.06) contrast(.92)}
+.legend{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;min-width:200px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.legend b{display:block;margin-bottom:4px}
+.ramp{height:12px;border-radius:3px}
+.lr{display:flex;justify-content:space-between;color:var(--mute)}
+.cl{display:flex;align-items:center;gap:8px;margin-top:3px}.cl i{width:14px;height:14px;border-radius:3px;flex:none}
+.leaflet-popup-content{font:15px/1.45 'Times New Roman',Times,serif}
+aside{border-left:1px solid var(--line);padding:16px;overflow-y:auto}
+@media(max-width:920px){aside{border-left:0;border-top:1px solid var(--line)}}
+aside h2{font-size:22px;margin-bottom:6px}
+.kpi{display:flex;flex-wrap:wrap;gap:18px;margin:12px 0}
+.kpi b{display:block;font:700 34px/1 'Times New Roman',Times,serif;color:var(--hot)}
+.kpi span{font-size:13px;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin:6px 0}
+ol.sites{list-style:none;margin:8px 0 0;padding:0}
+ol.sites li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+ol.sites li:hover{background:var(--soft)}
+ol.sites small{color:var(--mute)}
+ol.sites .v{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+svg text{font:13px 'Times New Roman',Times,serif;fill:var(--mute)}
+#about{max-width:900px;padding:24px max(16px,3vw) 48px;display:none}
+#about h2{font-size:26px;margin:22px 0 8px}
+#about p,#about li{max-width:72ch}
+table{border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left}
+</style>
+<div class="main" id="mainview">
+  <div id="map" role="region" aria-label="Map"></div>
+  <aside id="side" aria-live="polite"></aside>
+</div>
+
+<section id="about">
+  <h2>What the maps show</h2>
+  <p>Land surface temperature (LST) is how hot the ground and roofs are, not the air. All maps are drawn on fixed colour scales (day 15–65 °C, night 5–40 °C) so any two maps compare directly.</p>
+  <table>
+    <tr><th>Satellite</th><th>Pixel</th><th>Overpass (Dubai time)</th><th>How often</th></tr>
+    <tr><td>Landsat 8/9</td><td>30 m measured</td><td>~10:40</td><td>every 8 days (cloud-free monthly maps)</td></tr>
+    <tr><td>MODIS Terra / Aqua</td><td>1 km measured, 30 m estimated</td><td>~10:30, ~13:30, ~22:30, ~01:30</td><td>daily</td></tr>
+    <tr><td>Sentinel-3 SLSTR</td><td>1 km measured, 30 m estimated</td><td>~10:00, ~22:00</td><td>daily</td></tr>
+  </table>
+  <h2>Hot spots and the combined map</h2>
+  <ul>
+    <li><b>Hot spot</b>: a built-up area in the hottest 10% of built-up areas in that map (warm = hottest 25%). Ranking inside each map removes each satellite's own bias.</li>
+    <li><b>Combined</b>: each satellite's map is turned into a 0–100 rank, the ranks are averaged and ranked again. A place is a combined hot spot when the satellites agree it is among the hottest.</li>
+    <li><b>Daily</b>: MODIS and Sentinel-3 on a 1 km grid for every day with at least 30% of the city cloud-free. Landsat passes too rarely to be daily, so it appears in the seasonal and monthly views.</li>
+    <li><b>Monthly</b>: the share of clear days a place was a hot spot. <b>Persistent</b> = hot on at least half of the clear days (and at least 3 of them).</li>
+    <li><b>Persistent (seasonal)</b>: hot in at least half of the day maps, half of the night maps, or both.</li>
+  </ul>
+  <h2>Limits</h2>
+  <ul>
+    <li>30 m MODIS and Sentinel-3 maps are neural-network estimates from AlphaEarth embeddings; each 1 km square keeps the satellite's measured mean.</li>
+    <li>MODIS reads about 4–12 °C cooler than Landsat in the morning. Compare patterns and ranks across satellites, not absolute values.</li>
+    <li>Built-up areas come from the AlphaEarth four-class land cover (84% agreement with the 80 study sites).</li>
+  </ul>
+  <p class="note">Data: Landsat 8/9 (USGS), MODIS MOD11A1/MYD11A1 (NASA), Sentinel-3 SLSTR (ESA/EUMETSAT, via Microsoft Planetary Computer), AlphaEarth Foundations Satellite Embedding (Google and Google DeepMind). Basemap © OpenStreetMap contributors.</p>
+  <p class="note" id="built"></p>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const CARTO_KEY = "";   // optional: paste a free CARTO basemap key here for the CARTO light map; empty = OpenStreetMap in grey
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const SN = {combined:"Combined (all satellites)", landsat:"Landsat (30 m)", modis:"MODIS", slstr:"Sentinel-3"};
+const SEAS = ["winter","spring","summer","autumn"], SL = {winter:"Winter (Dec–Feb)",spring:"Spring (Mar–May)",summer:"Summer (Jun–Aug)",autumn:"Autumn (Sep–Nov)",all:"All seasons"};
+const TORD = ["morning","afternoon","evening","night"];
+const HOTC = [["other built-up","#c9cdd3"],["warm (hottest 25%)","#f4a259"],["hot spot (hottest 10%)","#c81d25"]];
+const MCL = [["built-up, never hot","#c9cdd3"],["occasional (< 25% of days)","#fde0a1"],["frequent (25–50%)","#f4a259"],["persistent (≥ 50%)","#c81d25"]];
+let A, LY = [], map, overlay, sitesLayer, legendCtl, tab = "seasonal";
+const st = {
+  seasonal:{sat:"combined", season:"summer", time:"night", view:"hot"},
+  diurnal:{sat:"modis", season:"summer", time:"night", site:""},
+  daily:{sat:"combined", dn:"night", month:"", date:""},
+  monthly:{sat:"combined", dn:"night", month:""}
+};
+try { const s = JSON.parse(localStorage.getItem("dta_state")||"null"); if (s) for (const k in st) Object.assign(st[k], s[k]||{}); } catch(e) {}
+const save = () => { try { localStorage.setItem("dta_state", JSON.stringify(st)); } catch(e) {} };
+const fmtMonth = w => { const [y,m] = w.split("-"); return new Date(+y,+m-1,1).toLocaleString("en-GB",{month:"long",year:"numeric"}); };
+const fmtDay = w => { const [y,m,d] = w.split("-"); return new Date(+y,+m-1,+d).toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"}); };
+const uniq = a => [...new Set(a)];
+
+/* ---------- controls ---------- */
+function sel(id, label, opts, val, on, dis){
+  return {html:`<label class="f">${esc(label)}<select id="${id}" ${dis?"disabled":""}>${opts.map(([v,t,d]) => `<option value="${esc(v)}" ${v===val?"selected":""} ${d?"disabled":""}>${esc(t)}</option>`).join("")}</select></label>`, id, on};
+}
+function bar(items){
+  $("#bar").innerHTML = items.map(i => i.html).join("") + `<label class="f">Map strength<input class="op" id="op" type="range" min="20" max="100" value="${Math.round(opacity*100)}"></label>`;
+  items.forEach(i => { if (i.id && i.on) $("#"+i.id).onchange = e => i.on(e.target.value); });
+  $("#op").oninput = e => { opacity = e.target.value/100; overlay && overlay.setOpacity(opacity); };
+}
+let opacity = .85;
+
+/* ---------- map helpers ---------- */
+function showImage(url, pixel){
+  const b = A.bounds, bb = [[b[1],b[0]],[b[3],b[2]]];
+  if (overlay) map.removeLayer(overlay);
+  overlay = L.imageOverlay(url, bb, {opacity, className: pixel ? "px" : "", interactive:false}).addTo(map);
+  sitesLayer && sitesLayer.bringToFront();
+}
+function legend(html){ legendCtl.getContainer().innerHTML = html; legendCtl.getContainer().hidden = !html; }
+const rampLeg = (t, lg) => `<b>${esc(t)}</b><div class="ramp" style="background:linear-gradient(90deg,${lg.colors.map(c=>`rgb(${c.join(",")})`).join(",")})"></div><div class="lr"><span>${lg.min} °C</span><span>${lg.max} °C</span></div>`;
+const clsLeg = (t, items) => `<b>${esc(t)}</b>` + items.map(([l,c]) => `<div class="cl"><i style="background:${c}"></i>${esc(l)}</div>`).join("");
+function layerLegend(l){ return l.legend.type === "ramp" ? rampLeg(l.view==="dnd"?"Day minus night":"Land surface temperature", l.legend) : clsLeg(l.view==="hot"?"Hot spots":l.view==="persist"?"Persistent hot spots":"Land cover", l.legend.items.map(i=>[i.label,i.color])); }
+const siteById = id => A.sites.find(s => s.id === id);
+let popupFor = () => "";
+function siteList(rows, fmt){
+  return `<ol class="sites">${rows.map(([s,v]) => `<li data-id="${esc(s.id)}"><span>${esc(s.name||s.id)}<br><small>${esc(s.id)} · ${esc(s.cls)}</small></span><span class="v">${esc(fmt(v))}</span></li>`).join("")}</ol>`;
+}
+function bindList(){ document.querySelectorAll("ol.sites li").forEach(li => li.onclick = () => { const s = siteById(li.dataset.id); map.setView([s.lat,s.lon], 13); openSite(s); }); }
+function openSite(s){ L.popup().setLatLng([s.lat,s.lon]).setContent(`<b>${esc(s.name||s.id)}</b><br><small>${esc(s.id)} · ${esc(s.cls)}</small><br>${popupFor(s)}`).openOn(map); }
+
+/* ---------- SEASONAL ---------- */
+function seasonal(){
+  const s = st.seasonal;
+  const isAll = s.season === "all", lc = s.view === "landcover";
+  if (s.sat === "combined" && s.view === "lst") s.view = "hot";
+  const pool = LY.filter(l => l.tab==="seasonal" && l.when===s.season && l.sensor===s.sat && (l.view==="lst"||l.view==="hot"));
+  const times = uniq(pool.map(l => l.time)).sort((a,b)=>["day","night",...TORD].indexOf(a)-["day","night",...TORD].indexOf(b));
+  if (!times.includes(s.time)) s.time = times.includes("night") ? "night" : times[0];
+  const tl = t => (pool.find(l=>l.time===t)||{}).tlabel || t;
+  const sats = ["combined","landsat","modis","slstr"].map(v => [v, SN[v], !LY.some(l => l.tab==="seasonal" && l.sensor===v)]);
+  bar([
+    sel("s-sat","Satellite",sats,s.sat,v=>{s.sat=v;go();}, lc),
+    sel("s-season","Season",[...SEAS.map(x=>[x,SL[x]]),["all","All seasons (persistent hot spots)", s.sat==="combined"]],s.season,v=>{s.season=v;go();}, lc),
+    sel("s-time","Time of day",times.map(t=>[t,tl(t)]),s.time,v=>{s.time=v;go();}, isAll||lc||!times.length),
+    sel("s-view","Show",[["hot","Hot spots"],["lst","Temperature",s.sat==="combined"],["landcover","Land cover (built-up mask)"]],s.view,v=>{s.view=v;go();}, isAll)
+  ]);
+  const l = lc ? LY.find(x=>x.view==="landcover")
+          : isAll ? LY.find(x=>x.view==="persist" && x.sensor===s.sat)
+          : LY.find(x=>x.tab==="seasonal" && x.when===s.season && x.sensor===s.sat && x.time===s.time && x.view===s.view);
+  draw30(l, s.sat === "combined" && !lc && !isAll
+    ? `Combined: ${l?.n||"all"} ${s.time==="day"?"daytime":"night-time"} maps from the three satellites, ranked together. Red = built-up areas all satellites agree are among the hottest 10%.`
+    : isAll ? "Hot in at least half of the day maps, half of the night maps, or both (all four seasons)." : "");
+}
+function draw30(l, explain){
+  if (!l){ if (overlay) map.removeLayer(overlay); overlay=null; legend(""); $("#side").innerHTML = `<h2>No map for this choice</h2><p class="note">This satellite has no map for this season or time. Try another time of day.</p>`; return; }
+  showImage(l.file, false); legend(layerLegend(l));
+  const land = A.sites.filter(x => x.cls !== "Water" && l.sites[x.id] != null);
+  let kpi = "", rows = [], fmt = v => v;
+  if (l.view === "lst"){
+    const mean = c => { const v = land.filter(x=>x.cls===c).map(x=>l.sites[x.id]); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : NaN; };
+    const d = mean("Urban") - mean("Desert");
+    kpi = `<div><b>${l.stats.median ?? "–"}°</b><span>middle value of the map</span></div><div><b>${isFinite(d)?(d>0?"+":"")+d.toFixed(1)+"°":"–"}</b><span>urban sites minus desert sites</span></div>`;
+    rows = land.map(x=>[x,l.sites[x.id]]).sort((a,b)=>b[1]-a[1]).slice(0,10); fmt = v => v.toFixed(1)+" °C";
+    popupFor = x => l.sites[x.id]!=null ? `${esc(l.title)}: <b>${l.sites[x.id].toFixed(1)} °C</b>` : "no value";
+  } else if (l.view === "hot"){
+    kpi = `<div><b>${land.filter(x=>l.sites[x.id]>=90).length}</b><span>study sites in hot spots</span></div>`;
+    rows = land.filter(x=>x.cls!=="Desert").map(x=>[x,l.sites[x.id]]).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    fmt = v => v>=90 ? `hot · rank ${Math.round(v)}` : v>=75 ? `warm · rank ${Math.round(v)}` : `rank ${Math.round(v)}`;
+    popupFor = x => l.sites[x.id]!=null ? `Heat rank among built-up areas: <b>${Math.round(l.sites[x.id])} / 100</b>${l.sites[x.id]>=90?" (hot spot)":""}` : "not built-up";
+  } else {
+    const it = v => (l.legend.items.find(i=>i.v===v)||{}).label || "—";
+    rows = land.filter(x=>l.sites[x.id]>=(l.view==="persist"?2:1)).map(x=>[x,l.sites[x.id]]).sort((a,b)=>b[1]-a[1]).slice(0,14); fmt = it;
+    if (l.view==="persist") kpi = `<div><b>${land.filter(x=>l.sites[x.id]>=2).length}</b><span>study sites that are persistent hot spots</span></div>`;
+    popupFor = x => esc(it(l.sites[x.id]));
+  }
+  $("#side").innerHTML = `<h2>${esc(l.title)}</h2>${explain?`<p class="note">${esc(explain)}</p>`:""}<div class="kpi">${kpi}</div><h3>Study sites</h3><p class="note">${l.view==="lst"?"Hottest land sites":"Strongest first"}. Tap one to find it.</p>${siteList(rows,fmt)}`;
+  bindList();
+}
+
+/* ---------- DIURNAL ---------- */
+function diurnal(){
+  const s = st.diurnal;
+  const pool = LY.filter(l => l.tab==="seasonal" && l.when===s.season && l.sensor===s.sat && l.view==="lst");
+  const times = TORD.filter(t => pool.some(l=>l.time===t));
+  const hasD = LY.some(l=>l.view==="dnd" && l.when===s.season && l.sensor===s.sat);
+  if (s.time !== "dnd" && !times.includes(s.time)) s.time = times[times.length-1] || "morning";
+  if (s.time === "dnd" && !hasD) s.time = times[0];
+  bar([
+    sel("d-sat","Satellite",["modis","slstr","landsat"].map(v=>[v,SN[v]]),s.sat,v=>{s.sat=v;go();}),
+    sel("d-season","Season",SEAS.map(x=>[x,SL[x]]),s.season,v=>{s.season=v;go();}),
+    {html:`<div class="f">Time of day<div class="seg" id="d-time">${TORD.map(t=>{const l=pool.find(x=>x.time===t);return `<button data-v="${t}" aria-pressed="${s.time===t}" ${l?"":"disabled"}>${esc(l?l.tlabel:t[0].toUpperCase()+t.slice(1))}</button>`;}).join("")}<button data-v="dnd" aria-pressed="${s.time==="dnd"}" ${hasD?"":"disabled"}>Day minus night</button></div></div>`}
+  ]);
+  document.querySelectorAll("#d-time button").forEach(b => b.onclick = () => { s.time = b.dataset.v; go(); });
+  const l = s.time==="dnd" ? LY.find(x=>x.view==="dnd"&&x.when===s.season&&x.sensor===s.sat) : pool.find(x=>x.time===s.time);
+  if (!l){ draw30(null); return; }
+  showImage(l.file,false); legend(layerLegend(l));
+  popupFor = x => { s.site = x.id; save(); setTimeout(chart,0); return pool.map(p=>`${esc(p.tlabel)}: <b>${p.sites[x.id]!=null?p.sites[x.id].toFixed(1)+" °C":"–"}</b>`).join("<br>"); };
+  $("#side").innerHTML = `<h2>${esc(SN[s.sat])} through the day</h2><p class="note">${esc(SL[s.season])}. Average of the study sites in each class; tap a site to add its own line.${s.sat==="landsat"?" Landsat passes only in the morning, so pick MODIS for the full day.":""}</p><svg id="chart" width="100%" height="240" role="img" aria-label="Temperature through the day"></svg><p class="note" id="dnote"></p>`;
+  chart();
+}
+function chart(){
+  const svg = $("#chart"); if (!svg) return;
+  const s = st.diurnal, pool = TORD.map(t => LY.find(l => l.tab==="seasonal"&&l.when===s.season&&l.sensor===s.sat&&l.view==="lst"&&l.time===t)).map((l,i)=>[TORD[i],l]).filter(x=>x[1]);
+  const W = svg.clientWidth || 320, H = 240, p = {l:36,r:30,t:12,b:34};
+  const series = [["Urban","#c81d25"],["Desert","#c9a227"],["Vegetation","#4daf4a"]].map(([c,col]) => ({name:c,col,v:pool.map(([t,l]) => { const v = A.sites.filter(x=>x.cls===c && l.sites[x.id]!=null).map(x=>l.sites[x.id]); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; })}));
+  const site = s.site && siteById(s.site);
+  if (site) series.push({name:site.name||site.id,col:"#1d1b19",dash:true,v:pool.map(([t,l])=>l.sites[site.id]??null)});
+  const all = series.flatMap(x=>x.v).filter(v=>v!=null);
+  if (!all.length || pool.length < 1){ svg.innerHTML = ""; return; }
+  const lo = Math.floor(Math.min(...all)-1), hi = Math.ceil(Math.max(...all)+1);
+  const X = i => p.l + (pool.length===1 ? (W-p.l-p.r)/2 : i*(W-p.l-p.r)/(pool.length-1)), Y = v => p.t + (hi-v)/(hi-lo)*(H-p.t-p.b);
+  let g = "";
+  for (let k=0;k<=4;k++){ const v = lo+(hi-lo)*k/4; g += `<line x1="${p.l}" x2="${W-p.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e2ddd5"/><text x="${p.l-6}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(0)}°</text>`; }
+  pool.forEach(([t,l],i) => g += `<text x="${X(i)}" y="${H-12}" text-anchor="middle">${esc(l.tlabel.split(" ").pop())}</text>`);
+  series.forEach(se => { const pts = se.v.map((v,i)=>v==null?null:[X(i),Y(v)]).filter(Boolean); g += `<polyline fill="none" stroke="${se.col}" stroke-width="2.5" ${se.dash?'stroke-dasharray="5 4"':""} points="${pts.map(q=>q.join(",")).join(" ")}"/>` + pts.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="3.5" fill="${se.col}"/>`).join(""); });
+  svg.innerHTML = g;
+  $("#dnote").innerHTML = series.map(se=>`<span style="color:${se.col};font-weight:600">■</span> ${esc(se.name)}`).join(" &nbsp; ");
+}
+
+/* ---------- DAILY + MONTHLY (1 km cubes) ---------- */
+const cache = new Map();
+async function cube(key, ym){
+  const m = A.daily.months[ym]; const e = m && m[key]; if (!e) return null;
+  const ck = e.file + "|" + key;
+  if (cache.has(ck)) return cache.get(ck);
+  if (!cache.has(e.file)){
+    $("#status").textContent = "Loading " + fmtMonth(ym) + "…";
+    const r = await fetch(e.file); if (!r.ok) throw new Error(e.file + " " + r.status);
+    cache.set(e.file, new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()));
+    $("#status").textContent = statusText;
+  }
+  const buf = cache.get(e.file), n = A.daily.W*A.daily.H, o = e.offset || 0, len = n*e.dates.length;
+  const c = {dates:e.dates, R:buf.subarray(o, o+len), T:buf.subarray(o+len, o+2*len), n};
+  cache.set(ck, c); return c;
+}
+const canvas = document.createElement("canvas");
+function paint(fn){
+  const {W,H} = A.daily; canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d"), img = ctx.createImageData(W,H);
+  for (let i=0;i<W*H;i++){ const c = fn(i); if (c){ img.data.set(c, i*4); } }
+  ctx.putImageData(img,0,0); showImage(canvas.toDataURL(), true);
+}
+const hex = (h,a=230) => [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16),a];
+const HC = HOTC.map(([,c],k)=>hex(c,k?235:140)), MC = MCL.map(([,c],k)=>hex(c,k?235:140));
+function cellOf(lat,lon){
+  const R = 6378137, [x0,y0,x1,y1] = A.daily.xy, x = R*lon*Math.PI/180, y = R*Math.log(Math.tan(Math.PI/4+lat*Math.PI/360));
+  const c = Math.floor((x-x0)/(x1-x0)*A.daily.W), r = Math.floor((y1-y)/(y1-y0)*A.daily.H);
+  return (c<0||r<0||c>=A.daily.W||r>=A.daily.H) ? -1 : r*A.daily.W+c;
+}
+const temp = v => v===255 ? null : v/A.daily.tscale[0]+A.daily.tscale[1];
+const keyOf = (sat,dn) => `${sat}_${dn}`;
+const monthsFor = key => Object.keys(A.daily.months).filter(m => A.daily.months[m][key]).sort();
+
+async function daily(){
+  const s = st.daily, key = keyOf(s.sat,s.dn), months = monthsFor(key);
+  if (!months.includes(s.month)) s.month = months[months.length-1] || "";
+  const e = s.month && A.daily.months[s.month][key];
+  const dates = e ? e.dates : [];
+  if (!dates.includes(s.date)) s.date = dates[dates.length-1] || "";
+  const k = dates.indexOf(s.date);
+  bar([
+    sel("y-sat","Satellite",["combined","modis","slstr"].map(v=>[v,v==="combined"?"Combined (MODIS + Sentinel-3)":SN[v],!monthsFor(keyOf(v,s.dn)).length]),s.sat,v=>{s.sat=v;go();}),
+    sel("y-dn","Day or night",[["day","Daytime"],["night","Night-time"]],s.dn,v=>{s.dn=v;go();}),
+    sel("y-month","Month",months.map(m=>[m,fmtMonth(m)]),s.month,v=>{s.month=v;s.date="";go();},!months.length),
+    {html:`<button class="step" id="y-prev" aria-label="Previous day" ${k>0||months.indexOf(s.month)>0?"":"disabled"}>‹</button>`},
+    sel("y-date","Day",dates.map(d=>[d,fmtDay(d)]),s.date,v=>{s.date=v;go();},!dates.length),
+    {html:`<button class="step" id="y-next" aria-label="Next day" ${k<dates.length-1||months.indexOf(s.month)<months.length-1?"":"disabled"}>›</button>`}
+  ]);
+  const stepDay = async d => { let i = k+d; if (i>=0 && i<dates.length){ s.date = dates[i]; return go(); }
+    const mi = months.indexOf(s.month)+d; if (mi<0||mi>=months.length) return; s.month = months[mi]; const ds = A.daily.months[s.month][key].dates; s.date = d>0 ? ds[0] : ds[ds.length-1]; go(); };
+  $("#y-prev").onclick = () => stepDay(-1); $("#y-next").onclick = () => stepDay(1);
+  if (!e){ legend(""); if (overlay) map.removeLayer(overlay); $("#side").innerHTML = `<h2>No daily data</h2><p class="note">No daily files were found for this choice.</p>`; return; }
+  const c = await cube(key, s.month), off = k*c.n, R = c.R, T = c.T;
+  paint(i => { const r = R[off+i]; return r===255 ? null : r>=A.daily.hot ? HC[2] : r>=A.daily.warm ? HC[1] : HC[0]; });
+  legend(clsLeg("Hot spots, " + fmtDay(s.date), HOTC.slice().reverse()));
+  let nv=0, nh=0, tH=[], tO=[];
+  for (let i=0;i<c.n;i++){ const r=R[off+i]; if (r===255) continue; nv++; const t=temp(T[off+i]); if (r>=A.daily.hot){ nh++; t!=null&&tH.push(t);} else t!=null&&tO.push(t); }
+  const avg = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : NaN, gap = avg(tH)-avg(tO);
+  const land = A.sites.filter(x=>x.cls!=="Water").map(x=>[x,cellOf(x.lat,x.lon)]).filter(([x,i])=>i>=0&&R[off+i]!==255);
+  const hotSites = land.filter(([x,i])=>R[off+i]>=A.daily.hot).map(([x,i])=>[x,{r:R[off+i],t:temp(T[off+i])}]).sort((a,b)=>b[1].r-a[1].r);
+  popupFor = x => { const i = cellOf(x.lat,x.lon); if (i<0||R[off+i]===255) return "No built-up 1 km cell with a clear view this day."; const t = temp(T[off+i]); return `Heat rank: <b>${R[off+i]} / 100</b>${R[off+i]>=A.daily.hot?" (hot spot)":""}<br>${t!=null?`Temperature: <b>${t.toFixed(1)} °C</b>`:""}`; };
+  $("#side").innerHTML = `<h2>${esc(fmtDay(s.date))}</h2><p class="note">${s.dn==="day"?"Daytime":"Night-time"} · ${esc(s.sat==="combined"?"MODIS and Sentinel-3 ranked together":SN[s.sat])} · 1 km cells · ${nv} built-up cells had a clear view.</p>
+  <div class="kpi"><div><b>${nh}</b><span>hot-spot cells (≈ km²)</span></div><div><b>${isFinite(gap)?"+"+gap.toFixed(1)+"°":"–"}</b><span>hot spots vs other built-up</span></div></div>
+  <h3>Study sites in a hot spot today</h3>${hotSites.length?siteList(hotSites.slice(0,15),v=>`rank ${v.r}${v.t!=null?" · "+v.t.toFixed(1)+" °C":""}`):`<p class="note">None of the study sites fell in a hot spot on this day.</p>`}
+  ${s.sat==="combined"?`<p class="note">Combined temperatures are the average of the satellites that saw the place that day.</p>`:""}`;
+  bindList();
+}
+
+async function monthly(){
+  const s = st.monthly;
+  const lsMonths = uniq(LY.filter(l=>l.tab==="monthly"&&l.sensor==="landsat"&&l.view==="hot").map(l=>l.when)).sort();
+  if (s.sat==="landsat") s.dn = "day";
+  const key = keyOf(s.sat,s.dn), months = s.sat==="landsat" ? lsMonths : monthsFor(key);
+  if (!months.includes(s.month)) s.month = months[months.length-1] || "";
+  bar([
+    sel("m-sat","Satellite",["combined","landsat","modis","slstr"].map(v=>[v,v==="combined"?"Combined (MODIS + Sentinel-3)":SN[v], v==="landsat"?!lsMonths.length:!monthsFor(keyOf(v,s.dn)).length&&!monthsFor(keyOf(v,"day")).length]),s.sat,v=>{s.sat=v;go();}),
+    sel("m-dn","Day or night",[["day","Daytime"],["night","Night-time",s.sat==="landsat"]],s.dn,v=>{s.dn=v;go();},s.sat==="landsat"),
+    sel("m-month","Month",months.map(m=>[m,fmtMonth(m)]),s.month,v=>{s.month=v;go();},!months.length)
+  ]);
+  if (!s.month){ legend(""); if (overlay) map.removeLayer(overlay); $("#side").innerHTML = `<h2>No monthly data</h2>`; return; }
+  if (s.sat==="landsat"){
+    const l = LY.find(x=>x.tab==="monthly"&&x.sensor==="landsat"&&x.when===s.month&&x.view==="hot");
+    draw30(l, "Landsat sees each place once or twice a month at 30 m, so this is the hot-spot map of that month's cloud-free Landsat picture.");
+    $("#side h2").textContent = "Landsat hot spots · " + fmtMonth(s.month);
+    return;
+  }
+  const c = await cube(key, s.month), N = c.dates.length, n = c.n;
+  const hot = new Uint16Array(n), val = new Uint16Array(n);
+  for (let d=0; d<N; d++){ const o=d*n; for (let i=0;i<n;i++){ const r=c.R[o+i]; if (r!==255){ val[i]++; if (r>=A.daily.hot) hot[i]++; } } }
+  const cls = i => val[i]<3 ? -1 : hot[i]===0 ? 0 : hot[i]/val[i]>=.5 ? 3 : hot[i]/val[i]>=.25 ? 2 : 1;
+  paint(i => { const k = cls(i); return k<0 ? null : MC[k]; });
+  legend(clsLeg("Share of clear days a hot spot", MCL.slice().reverse()));
+  let np=0; for (let i=0;i<n;i++) if (cls(i)===3) np++;
+  const land = A.sites.filter(x=>x.cls!=="Water").map(x=>[x,cellOf(x.lat,x.lon)]).filter(([x,i])=>i>=0&&val[i]>=3);
+  const rows = land.filter(([x,i])=>hot[i]>0).map(([x,i])=>[x,{h:hot[i],v:val[i]}]).sort((a,b)=>b[1].h/b[1].v-a[1].h/a[1].v);
+  popupFor = x => { const i = cellOf(x.lat,x.lon); return i<0||val[i]<3 ? "Not enough clear days for this place." : `Hot spot on <b>${hot[i]} of ${val[i]}</b> clear days (${Math.round(hot[i]/val[i]*100)}%)`; };
+  $("#side").innerHTML = `<h2>${esc(fmtMonth(s.month))}</h2><p class="note">${s.dn==="day"?"Daytime":"Night-time"} · ${esc(s.sat==="combined"?"MODIS and Sentinel-3 ranked together":SN[s.sat])} · ${N} clear days.</p>
+  <div class="kpi"><div><b>${np}</b><span>persistent hot-spot cells (≈ km²)</span></div><div><b>${rows.filter(r=>r[1].h/r[1].v>=.5).length}</b><span>study sites persistent</span></div></div>
+  <h3>Study sites by share of hot days</h3>${rows.length?siteList(rows.slice(0,15),v=>`${v.h}/${v.v} days · ${Math.round(v.h/v.v*100)}%`):`<p class="note">No study site was a hot spot this month.</p>`}`;
+  bindList();
+}
+
+/* ---------- tabs ---------- */
+function go(){
+  save();
+  const about = tab === "about";
+  $("#mainview").style.display = about ? "none" : ""; $("#bar").style.display = about ? "none" : ""; $("#about").style.display = about ? "block" : "none";
+  if (about) return;
+  map.closePopup(); map.invalidateSize();
+  const f = {seasonal, diurnal, daily, monthly}[tab];
+  Promise.resolve(f()).catch(err => { $("#side").innerHTML = `<h2>Could not load this view</h2><p class="note">${esc(err.message)}</p>`; });
+  try { history.replaceState(null, "", "#" + tab); } catch(e) {}
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x===b)); go(); });
+let statusText = "";
+fetch("data/atlas.json").then(r => { if (!r.ok) throw new Error("data/atlas.json " + r.status); return r.json(); }).then(async a => {
+  A = a; LY = a.layers;
+  const nd = Object.values(a.daily?.months||{}).reduce((n,m)=>n+Math.max(...Object.values(m).map(e=>e.dates.length)),0);
+  statusText = `${a.period} · ${LY.length} maps · ${nd} daily maps · updated ${a.created}`;
+  $("#status").textContent = statusText; $("#built").textContent = "Built " + a.created + ".";
+  const b = a.bounds;
+  map = L.map("map", {zoomSnap:.5, attributionControl:true}).fitBounds([[b[1],b[0]],[b[3],b[2]]]);
+  const osm = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, className:"basegrey", attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
+  let base = CARTO_KEY ? L.tileLayer("https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=" + encodeURIComponent(CARTO_KEY), {maxZoom:19, attribution:"© OpenStreetMap contributors © CARTO"}) : osm();
+  let fails = 0;
+  base.on("tileerror", () => { if (CARTO_KEY && ++fails === 3){ map.removeLayer(base); base = osm().addTo(map); } });
+  base.addTo(map);
+  map.createPane("sites"); map.getPane("sites").style.zIndex = 450;
+  sitesLayer = L.featureGroup(a.sites.map(s => L.circleMarker([s.lat,s.lon], {pane:"sites", radius:5, weight:1.6, color:"#1d1b19", fillColor:"#fff", fillOpacity:.9}).on("click", () => openSite(s)).bindTooltip(esc(s.name||s.id)))).addTo(map);
+  try { const g = await (await fetch("data/sites.geojson")).json(); L.geoJSON(g, {pane:"sites", style:{color:"#1d1b19", weight:1, fill:false}}).addTo(map); } catch(e) {}
+  legendCtl = L.control({position:"bottomleft"}); legendCtl.onAdd = () => { const d = L.DomUtil.create("div","legend"); return d; }; legendCtl.addTo(map);
+  const h = location.hash.slice(1); if (["seasonal","diurnal","daily","monthly","about"].includes(h)) { tab = h; document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x.dataset.tab===h)); }
+  go();
+}).catch(err => { $("#status").textContent = "Could not load the atlas data: " + err.message + ". Open this page from a web host (not by double-clicking the file)."; });
+}
+</script>
+</body>
+</html>
